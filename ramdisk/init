@@ -1,0 +1,155 @@
+#!/bin/sh
+# PID 1. No assumptions about Android /dev/block symlinks or disk numbering.
+export PATH=/bin:/sbin
+umask 022
+root=/newroot
+
+log() {
+    echo "chopin: $*" >&2
+    if [ -c /dev/kmsg ]; then echo "<5>chopin: $*" > /dev/kmsg; fi
+    if [ -d /run ]; then echo "$*" >> /run/chopin-init.log; fi
+}
+
+stop() {
+    log "STOP $*"
+    if [ -c /dev/pmsg0 ]; then echo "chopin: STOP $*" > /dev/pmsg0; fi
+    # Never leave a listening shell. Allow UART / console inspection.
+    while :; do sleep 3600; done
+}
+
+find_userdata() {
+    result=
+    for path in "$1"/sd*; do
+        [ -r "$path/partition" ] && [ -r "$path/uevent" ] || continue
+        grep -qx 'PARTNAME=userdata' "$path/uevent" || continue
+        real=$(readlink -f "$path") || return 1
+        case "$real" in */usb*/*|*/virtual/*) continue ;; esac
+        [ -z "$result" ] || return 2
+        result=/dev/${path##*/}
+    done
+    [ -n "$result" ] || return 1
+    echo "$result"
+}
+
+mount_early() {
+    mount -t proc -o nosuid,noexec,nodev proc /proc || stop proc
+    mount -t sysfs -o nosuid,noexec,nodev sysfs /sys || stop sysfs
+    mount -t tmpfs -o nosuid,nodev,mode=0755 tmpfs /run || stop run
+    if mount -t devtmpfs -o nosuid,mode=0755 devtmpfs /dev; then
+        manager=devtmpfs
+    else
+        mount -t tmpfs -o nosuid,mode=0755 tmpfs /dev || stop dev
+        manager=mdev
+        mdev -s || stop mdev
+        [ -w /proc/sys/kernel/hotplug ] || stop hotplug
+        echo /sbin/mdev > /proc/sys/kernel/hotplug || stop hotplug
+        mkdir -p /run/systemd/system
+        for unit in systemd-udevd.service systemd-udevd-control.socket systemd-udevd-kernel.socket \
+                    systemd-udev-trigger.service systemd-udev-settle.service; do
+            ln -s /dev/null "/run/systemd/system/$unit" || stop "mask $unit"
+        done
+    fi
+    mkdir -p /dev/pts /dev/shm
+    mount -t devpts -o nosuid,noexec,gid=5,mode=0620,ptmxmode=0666 devpts /dev/pts || stop devpts
+    mount -t configfs -o nosuid,noexec,nodev configfs /sys/kernel/config || log 'configfs unavailable'
+    log "Experimental init v1 /dev=$manager"
+}
+
+f2fs_check() {
+    # include/linux/f2fs_fs.h in the pinned little-endian 4.14 tree.
+    # superblock copies start at 1024 and 5120. feature is at offset 0x884.
+    previous=
+    for start in 1024 5120; do
+        magic=$(od -An -tx4 -j "$start" -N 4 "$1" | tr -d '[:space:]')
+        [ "$magic" = f2f52010 ] || return 1
+        bits=$(od -An -tx4 -j "$((start+2180))" -N 4 "$1" | tr -d '[:space:]')
+        case "$bits" in ''|*[!0-9a-f]*) return 1 ;; esac
+        [ "${#bits}" = 8 ] && [ "$((0x$bits & ~0xb6c))" = 0 ] || return 1
+        [ -z "$previous" ] || [ "$bits" = "$previous" ] || return 1
+        previous=$bits
+    done
+    return 0
+}
+
+mount_debian() {
+    count=0
+    while :; do
+        if device=$(find_userdata /sys/class/block); then
+            if [ -b "$device" ]; then break; fi
+        elif [ "$?" = 2 ]; then
+            stop 'ambiguous userdata'
+        fi
+        count=$((count+1))
+        [ "$count" -lt 30 ] || stop 'no internal userdata within 30s'
+        if [ "$manager" = mdev ]; then mdev -s; fi
+        sleep 1
+    done
+    log "probe $device as F2FS read-only"
+    f2fs_check "$device" || stop "unsupported F2FS features or bad superblocks"
+    mount -t f2fs -o ro,norecovery,nodev,nosuid,noexec "$device" "$root" || stop 'F2FS probe failed'
+    [ ! -L "$root/etc" ] && [ ! -L "$root/etc/chopin-root" ] &&
+        [ -f "$root/etc/chopin-root" ] && grep -qx chopin-debian-12-v1 "$root/etc/chopin-root" ||
+        stop 'missing Debian marker, refusing writes'
+    [ -f "$root/usr/lib/systemd/systemd" ] && [ -L "$root/usr/sbin/init" ] || stop 'missing systemd'
+    [ ! -e "$root/force-rescue" ] || stop 'force-rescue marker'
+    for dir in proc dev sys run; do
+        [ -d "$root/$dir" ] && [ ! -L "$root/$dir" ] || stop "invalid directory: $dir"
+    done
+    umount "$root" || stop 'umount probe'
+    mount -t f2fs -o rw,noatime "$device" "$root" || stop 'F2FS rw mount failed'
+    [ -x "$root/usr/lib/systemd/systemd" ] || stop "systemd not executable"
+    log 'mounted Debian'
+}
+
+rndis() {
+    set -- /sys/class/udc/*
+    [ "$#" = 1 ] && [ -e "$1" ] || return 1
+    controller=${1##*/}
+    g=/sys/kernel/config/usb_gadget/chopin
+    mkdir "$g" || return 1
+    echo 0x18d1 > "$g/idVendor" && echo 0xa4a1 > "$g/idProduct" || return 1
+    mkdir -p "$g/strings/0x409" "$g/functions/rndis.usb0" "$g/configs/b.1/strings/0x409" || return 1
+    echo Debian > "$g/strings/0x409/manufacturer"
+    echo Chopin > "$g/strings/0x409/product"
+    echo rndis > "$g/configs/b.1/strings/0x409/configuration"
+    ln -s "$g/functions/rndis.usb0" "$g/configs/b.1/rndis.usb0" || return 1
+    echo "$controller" > "$g/UDC" || return 1
+    iface=$(cat "$g/functions/rndis.usb0/ifname") || return 1
+    [ -n "$iface" ] && ip link set "$iface" up && ip addr add 10.200.0.1/24 dev "$iface" || return 1
+    echo "$iface" > /run/rndis-interface
+    echo rndis > /run/network-mode
+    log "$controller RNDIS $iface 10.200.0.1/24"
+}
+
+network() {
+    echo none > /run/network-mode
+    count=0
+    while [ "$count" -lt 8 ]; do
+        for net in /sys/class/net/*; do
+            dev=$(readlink -f "$net/device") || continue
+            case "$dev" in
+                */usb*/*)
+                    echo ethernet > /run/network-mode
+                    echo "${net##*/}" > /run/ethernet-interface
+                    log "OTG Ethernet ${net##*/}"
+                    return ;;
+            esac
+        done
+        count=$((count+1))
+        sleep 1
+    done
+    rndis || log 'RNDIS unavailable, continuing to systemd'
+}
+
+main() {
+    mount_early
+    mount_debian
+    network
+    log 'switch_root to systemd'
+    for dir in run sys proc dev; do
+        mount -o move "/$dir" "$root/$dir" || stop "move $dir"
+    done
+    exec switch_root -c /dev/console "$root" /sbin/init
+}
+
+main

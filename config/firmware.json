@@ -1,0 +1,8 @@
+{
+  "V12.5.3.0.RKPCNXM": {
+    "url": "https://cdnorg.d.miui.com/V12.5.3.0.RKPCNXM/chopin_images_V12.5.3.0.RKPCNXM_20210527.0000.00_11.0_cn_90be99bee5.tgz",
+    "prefix_bytes": 67108864,
+    "boot_sha256": "6122d6445a89b73543de35a08e16533e868da8d395a4cabdc273578cc287fd10",
+    "dtbo_sha256": "166d5720124b19ea1d3ceff76bf951c4381795d709a6de436ada600ca8b37f76"
+  }
+}

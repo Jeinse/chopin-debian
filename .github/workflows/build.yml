@@ -1,0 +1,161 @@
+name: Chopin Debian Experimental
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_ref:
+        type: string
+        description: "ChopinKernels 分支或完整 SHA，留空使用锁定提交"
+      debian:
+        type: choice
+        options: ['12']
+        default: '12'
+      profile:
+        type: choice
+        options: [compatibility, headless]
+        default: compatibility
+      docker:
+        type: boolean
+        description: "安装原生 Docker（内核始终保留容器配置）"
+        default: true
+      firmware:
+        type: string
+        description: "已锁定的 MIUI 完整版本或官方 Fastboot TGZ URL，留空仅构建组件"
+      firmware_sha256:
+        type: string
+        description: "自定义 ROM 链接必填 SHA-256"
+      boot_bytes:
+        type: string
+        description: "boot 分区字节数（十进制或 0x 十六进制），打包 boot 时必填"
+      bundle:
+        type: boolean
+        description: "生成 Recovery 试验包，必须提供固件和容量，无刷机脚本"
+        default: false
+      publish:
+        type: boolean
+        description: "创建公开 GitHub Pre-release，勾选前确认有权分发，需同时选 bundle"
+        default: false
+      kernel_run:
+        type: string
+        description: "可选，复用本库 main 上成功的独立 Kernel 运行 ID（仅锁定 compatibility）"
+permissions:
+  contents: read
+  actions: read
+jobs:
+  kernel:
+    if: inputs.kernel_run == ''
+    uses: ./.github/workflows/kernel.yml
+    with:
+      kernel_ref: ${{ inputs.kernel_ref }}
+      profile: ${{ inputs.profile }}
+      docker: ${{ inputs.docker }}
+  rootfs:
+    uses: ./.github/workflows/rootfs.yml
+    with:
+      debian: ${{ inputs.debian }}
+      profile: ${{ inputs.profile }}
+      docker: ${{ inputs.docker }}
+  ramdisk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Tests and ARM64 initramfs
+        shell: bash
+        run: |
+          mkdir -p dist/logs
+          (set -e; scripts/deps.sh package; scripts/prepare.sh) 2>&1 | tee dist/logs/ramdisk.log
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: initramfs-Experimental
+          path: dist/
+          retention-days: 14
+  package:
+    needs: [kernel, rootfs, ramdisk]
+    if: >-
+      ${{ !cancelled() && needs.rootfs.result == 'success' && needs.ramdisk.result == 'success' &&
+      (needs.kernel.result == 'success' || (inputs.kernel_run != '' && needs.kernel.result == 'skipped')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      KERNEL_RUN: ${{ inputs.kernel_run }}
+      KERNEL_REF: ${{ inputs.kernel_ref }}
+      CHOPIN_PROFILE: ${{ inputs.profile }}
+      DOCKER: ${{ inputs.docker }}
+      FIRMWARE: ${{ inputs.firmware }}
+      FIRMWARE_SHA: ${{ inputs.firmware_sha256 }}
+      BOOT_BYTES: ${{ inputs.boot_bytes }}
+      BUNDLE: ${{ inputs.bundle }}
+      PUBLISH: ${{ inputs.publish }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: kernel-Experimental
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.kernel_run || github.run_id }}
+          path: dist
+      - name: Verify reused compiler inputs
+        if: inputs.kernel_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check_reuse.sh
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: rootfs-Experimental
+          path: dist
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: initramfs-Experimental
+          path: dist
+      - name: Assemble and verify
+        shell: bash
+        run: |
+          [[ $PUBLISH != true || $BUNDLE == true ]] || { echo "publish requires bundle"; exit 1; }
+          (set -e; scripts/deps.sh package; scripts/package.sh) 2>&1 | tee dist/logs/package.log
+          python3 scripts/manifest.py
+          (cd dist && sha256sum -c SHA256SUMS)
+          if [[ $BUNDLE == true ]]; then
+            mkdir kit
+            tar -C dist -cf kit/chopin-Experimental.tar .
+            (cd kit && sha256sum chopin-Experimental.tar > SHA256SUMS && sha256sum -c SHA256SUMS)
+          fi
+          echo '### Experimental · 未经真机验证 · 禁止自动刷写' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: failure()
+        with:
+          name: diagnostics-Experimental
+          path: dist/logs/
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: chopin-Experimental
+          path: ${{ inputs.bundle && 'kit/' || 'dist/' }}
+          compression-level: 1
+          retention-days: 14
+          if-no-files-found: error
+  release:
+    needs: package
+    if: inputs.publish && inputs.bundle && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: chopin-Experimental
+          path: kit
+      - name: Publish Experimental pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          (cd kit && sha256sum -c SHA256SUMS)
+          gh release create "experimental-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" kit/* \
+            --target "$GITHUB_SHA" --prerelease --title "Chopin Experimental $GITHUB_RUN_ID" \
+            --notes "Unsigned experimental components for the recorded stock firmware only. No device validation. Read docs before testing. Formatting userdata destroys Android data."
