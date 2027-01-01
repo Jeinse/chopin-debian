@@ -1,0 +1,10 @@
+--- a/scripts/configure.sh
++++ b/scripts/configure.sh
+@@ -62,6 +62,7 @@
+     *) die "CHOPIN_PROFILE must be headless or compatibility" ;;
+ esac
+ 
++"$PROJECT/scripts/features.sh"
+ make -C "$KERNEL_DIR" O="$OUT_DIR" ARCH=arm64 olddefconfig
+ "$PROJECT_ROOT/scripts/verify-config.sh" "$OUT_DIR/.config"
+ 

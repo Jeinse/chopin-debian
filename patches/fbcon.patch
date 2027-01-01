@@ -1,0 +1,56 @@
+diff --git a/drivers/gpu/drm/mediatek/mtk_drm_crtc.c b/drivers/gpu/drm/mediatek/mtk_drm_crtc.c
+index 08eb21bb4..ced5a7172 100755
+--- a/drivers/gpu/drm/mediatek/mtk_drm_crtc.c
++++ b/drivers/gpu/drm/mediatek/mtk_drm_crtc.c
+@@ -2598,7 +2598,9 @@ static void mtk_crtc_update_ddp_state(struct drm_crtc *crtc,
+ 			mtk_crtc_atmoic_ddp_config(crtc, lyeblob_ids,
+ 						   cmdq_handle);
+ #ifndef CONFIG_MTK_DISP_NO_LK
+-			if (lyeblob_ids->lye_idx == 2 && !already_free) {
++			/* Keep the LK scanout while fbcon owns its mapping. */
++			if (!IS_ENABLED(CONFIG_FRAMEBUFFER_CONSOLE) &&
++			    lyeblob_ids->lye_idx == 2 && !already_free) {
+ 				/*free fb buf in second query valid*/
+ 				mtk_drm_fb_gem_release(dev);
+ 				try_free_fb_buf(dev);
+diff --git a/drivers/gpu/drm/mediatek/mtk_drm_fbdev.c b/drivers/gpu/drm/mediatek/mtk_drm_fbdev.c
+index 81bfe3ddb..c79fd6e21 100644
+--- a/drivers/gpu/drm/mediatek/mtk_drm_fbdev.c
++++ b/drivers/gpu/drm/mediatek/mtk_drm_fbdev.c
+@@ -472,12 +472,20 @@ static int mtk_fbdev_probe(struct drm_fb_helper *helper,
+ 		mode.pitches[0] =
+ 			ALIGN_TO_32(sizes->surface_width) * bytes_per_pixel;
+ 		size = mode.pitches[0] * mode.height;
++#ifdef CONFIG_FRAMEBUFFER_CONSOLE
++		if (!fb_base || !PAGE_ALIGNED(fb_base) || size > vramsize)
++			return -EINVAL;
++#endif
+ 		mtk_gem = mtk_drm_fb_gem_insert(dev, size, fb_base, vramsize);
+ 		if (IS_ERR(mtk_gem))
+ 			return PTR_ERR(mtk_gem);
+ 		kmemleak_ignore(mtk_gem);
+ 	}
+ 
++#ifdef CONFIG_FRAMEBUFFER_CONSOLE
++	if (IS_ERR_OR_NULL(mtk_gem->kvaddr))
++		return -ENOMEM;
++#endif
+ 	private->fbdev_bo = &mtk_gem->base;
+ 
+ 	info = drm_fb_helper_alloc_fbi(helper);
+@@ -505,9 +513,15 @@ static int mtk_fbdev_probe(struct drm_fb_helper *helper,
+ 	drm_fb_helper_fill_var(info, helper, sizes->fb_width, sizes->fb_height);
+ 
+ 	dev->mode_config.fb_base = fb_base;
++#ifdef CONFIG_FRAMEBUFFER_CONSOLE
++	/* The vendor GEM already maps the validated scanout with vmap. */
++	info->screen_base = (char __iomem *)mtk_gem->kvaddr;
++	info->screen_size = size;
++#else
+ 	// not need to read and write for fbdev
+ 	info->screen_base = NULL;//mtk_gem->kvaddr;
+ 	info->screen_size = 0;//size;
++#endif
+ 	info->fix.smem_len = size;
+ 	info->fix.smem_start = fb_base;
+ 	debug_info = info;

@@ -1,0 +1,14 @@
+/.work/
+/dist/
+/.cache/
+__pycache__/
+*.pyc
+*.img
+*.apk
+*.deb
+*.pub
+*.key
+*.pem
+*.ko
+*.tar.*
+.env

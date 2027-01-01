@@ -1,0 +1,54 @@
+name: Kernel
+on:
+  workflow_call:
+    inputs:
+      kernel_ref:
+        type: string
+      profile:
+        type: string
+        default: compatibility
+      docker:
+        type: boolean
+        default: true
+  workflow_dispatch:
+    inputs:
+      kernel_ref:
+        description: "ChopinKernels branch or full SHA (empty = locked)"
+        type: string
+      profile:
+        type: choice
+        options: [compatibility, headless]
+        default: compatibility
+      docker:
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: .cache/clang
+          key: proton-13-${{ runner.os }}-${{ hashFiles('config/lock.env') }}
+      - name: Compile and verify
+        shell: bash
+        env:
+          KERNEL_REF: ${{ inputs.kernel_ref }}
+          CHOPIN_PROFILE: ${{ inputs.profile }}
+          DOCKER: ${{ inputs.docker }}
+        run: |
+          mkdir -p dist/logs
+          (set -e; scripts/deps.sh kernel; scripts/kernel.sh) 2>&1 | tee dist/logs/kernel.log
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: kernel-Experimental
+          path: dist/
+          retention-days: 14
+          if-no-files-found: error
