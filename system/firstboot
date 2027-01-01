@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+umask 077
+# No network enrollment. Only an owner physically provisioned in recovery.
+key=/etc/chopin/owner.pub
+dest=/home/poco/.ssh/authorized_keys
+if [ ! -s "$dest" ]; then
+    [ -f "$key" ] && [ ! -L "$key" ] && [ "$(stat -c '%u:%a' "$key")" = 0:600 ] ||
+        { echo 'Recovery must install /etc/chopin/owner.pub as root:0600' >&2; exit 1; }
+    awk 'NR!=1 || $1!="ssh-ed25519" || NF<2 {exit 1}' "$key"
+    ssh-keygen -l -f "$key" | grep -q '(ED25519)$'
+    install -d -o poco -g poco -m 0700 /home/poco/.ssh
+    install -o poco -g poco -m 0600 "$key" "$dest.new"
+    mv -f "$dest.new" "$dest"
+fi
+rm -f "$key"
+ssh-keygen -A
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub

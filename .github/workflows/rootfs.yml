@@ -1,0 +1,52 @@
+name: RootFS
+on:
+  workflow_call:
+    inputs:
+      debian:
+        type: string
+        default: '12'
+      profile:
+        type: string
+        default: compatibility
+      docker:
+        type: boolean
+        default: true
+  workflow_dispatch:
+    inputs:
+      debian:
+        type: choice
+        options: ['12']
+        default: '12'
+      profile:
+        type: choice
+        options: [compatibility, headless]
+        default: compatibility
+      docker:
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  rootfs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build clean Debian ARM64
+        shell: bash
+        env:
+          DEBIAN: ${{ inputs.debian }}
+          CHOPIN_PROFILE: ${{ inputs.profile }}
+          DOCKER: ${{ inputs.docker }}
+        run: |
+          mkdir -p dist/logs
+          (set -e; scripts/deps.sh rootfs; scripts/rootfs.sh) 2>&1 | tee dist/logs/rootfs.log
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: rootfs-Experimental
+          path: dist/
+          retention-days: 14
+          if-no-files-found: error

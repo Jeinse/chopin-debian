@@ -1,0 +1,9 @@
+[Unit]
+Description=Provision local owner key and unique OpenSSH host keys
+After=local-fs.target
+Before=ssh.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/chopin-firstboot
+RemainAfterExit=yes
