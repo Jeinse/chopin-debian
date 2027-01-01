@@ -195,6 +195,9 @@ def pack(stock, image, ramdisk, capacity, tool, tty=True, dtbo=None):
     need(capacity % page == 0, "unaligned partition")
     if before["avb"]:
         need(len(raw) == capacity, "footer ending differs from declared partition size")
+    reference = assemble(raw, parts["kernel"], parts["ramdisk"], parts["dtb"],
+                         page, before["cmdline"].encode())
+    need(reference == raw[:len(reference)], "stock v2 ID or layout mismatch")
     independent(tool, stock, parts["dtb"])
     kernel = image.read_bytes()
     need(kernel[56:60] == ARM, "need raw ARM64 Image")

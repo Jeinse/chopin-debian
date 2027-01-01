@@ -4,6 +4,7 @@ import os
 import hashlib
 import json
 import subprocess
+from abi import assess
 
 out = Path("dist")
 info = {
@@ -11,6 +12,7 @@ info = {
     "hardware_verified": False,
     "installation_approved": False,
     "signed": False,
+    "wifi_abi": assess(out),
     "model": "chopin",
     "debian": "12/bookworm arm64",
     "project": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),

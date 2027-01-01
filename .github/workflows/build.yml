@@ -36,7 +36,7 @@ on:
         default: false
       kernel_run:
         type: string
-        description: "可选，复用本库 main 上成功的独立 Kernel 运行 ID（仅锁定 compatibility）"
+        description: "可选，复用本库 main 上已成功编译内核的运行 ID（仅锁定 compatibility）"
 permissions:
   contents: read
   actions: read

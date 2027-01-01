@@ -3,6 +3,11 @@
     "url": "https://cdnorg.d.miui.com/V12.5.3.0.RKPCNXM/chopin_images_V12.5.3.0.RKPCNXM_20210527.0000.00_11.0_cn_90be99bee5.tgz",
     "prefix_bytes": 67108864,
     "boot_sha256": "6122d6445a89b73543de35a08e16533e868da8d395a4cabdc273578cc287fd10",
-    "dtbo_sha256": "166d5720124b19ea1d3ceff76bf951c4381795d709a6de436ada600ca8b37f76"
+    "dtbo_sha256": "166d5720124b19ea1d3ceff76bf951c4381795d709a6de436ada600ca8b37f76",
+    "sha256": "d49db7e3278a58f5f61075cb64217c20c9a0c3e3d624f24f8e5b2a55a5baac24"
+  },
+  "V14.0.6.0.TKPMIXM": {
+    "url": "https://cdnorg.d.miui.com/V14.0.6.0.TKPMIXM/chopin_global_images_V14.0.6.0.TKPMIXM_20240528.0000.00_13.0_global_253b98dc56.tgz",
+    "sha256": "4c0ca7b75e1a143bfd34c4833f3184eaca9380787c1f99d70cacaaa4807a4792"
   }
 }

@@ -26,3 +26,15 @@
 [国行原始发布索引](https://github.com/XiaomiFirmwareUpdater/miui-updates-tracker/blob/8ad50682be6de5842c4deadca2ab5d4dba7e00bc/data/latest.yml)用于定位小米官方源。V12.5.3.0.RKPCNXM 的 128 MiB 原厂 boot 为 v2，页 2048，gzip 内核和 ramdisk，bootopt=64S3,32N2,64N2。完整 200079 字节 DT 区域是 Android DT 表加 MT6893 基树。独立原厂 DTBO 含 CHOPIN、MT6891 与 K10A 节点。使用 fdtoverlay 临时合并核对，输出保留原始基树表，不刷 dtbo。社区构建的 chopin.dtb 顶层为 fragment，禁止当基树。
 
 脚本检查 AVB footer、vbmeta 区间、描述符和存在的 boot 摘要，不认证厂商私钥签名。替换内核和 initramfs 后重算 v2 ID，仅输出页对齐的未签名镜像，不复制旧签名或修改验证策略。MagiskBoot 独立解包后比较三项内容。原厂签名链能否接受、Bootloader 是否追加 skip_initramfs、物理分区与槽位仍应现场验证。
+
+## 国行 12.5.3 的实测文件差异
+
+对小米 CDN 的完整线刷包流计算 SHA-256，得到 `d49db7e3278a58f5f61075cb64217c20c9a0c3e3d624f24f8e5b2a55a5baac24`。共 4581625748 字节，MD5 与[历史索引](https://xmfirmwareupdater.com/miui/chopin/stable/V12.5.3.0.RKPCNXM/)一致。索引只用于定位和交叉检查，校验值不代表小米签名认证。版本锁中保留完整压缩包、原厂 boot 和 dtbo 各自的 SHA-256。国行按版本打包只需文件前 64 MiB，必须命中两份独立镜像的完整 SHA-256。
+
+线刷包中的 sparse super 展开后为 9126805504 字节。LP 10.2 中 vendor_a 有一个线性区段，vendor_b 为空。两份厂商 fstab 均将 userdata 定义为 Android 加密 F2FS，vendor 为逻辑槽 ext4，nvdata 为独立 ext4。这里的出厂值不可用作设备节点或物理地址常量。设备应以当前槽的有效元数据为准，未合并 OTA、空槽、无法确认的布局都必须停止无线初始化。
+
+原始 vendor_a 的 /lib/modules/modules.dep 记录的依赖为 conninfra → wmt_chrdev_wifi → wlan_drv_gen4m，蓝牙模块是 bt_drv.ko。缺少上游脚本要求的 connfem.ko。原始 vermagic 以 4.14.186-g8601231 开头，module_layout 为 0x41891213。首次 CI 的内核导出为 0xaf65797c，conninfra 的 156 项版本记录中有 41 项不符。Linux 4.14 有 CRC 时会忽略 vermagic 第一段的发行后缀，仍强制核对符号 CRC。不能靠重命名模块或改发行后缀解决。
+
+config/abi 记录从本版官方 vendor 只读导出的模块 SHA-256、vermagic 和符号版本数值，不含二进制代码。CI 比对当前 Module.symvers，同名 CRC 差异与可能由别的模块提供的符号分开报告。若拥有合法本机模块，可在有 kmod 的 Linux 机器上用 `python3 scripts/abi.py /path/to/vendor/lib/modules /path/to/Module.symvers` 离线复核，无需加载模块。通过静态对照最多标为 unverified。
+
+后续要么获得适配当前源码与配置的可重编译连接驱动，要么独立审查同区目标版本的模块和依赖，并完成真机验证。当前没有足够证据推荐升级到特定国行版本。

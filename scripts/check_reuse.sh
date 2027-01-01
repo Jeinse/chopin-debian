@@ -7,7 +7,7 @@ source scripts/lib.sh
 [[ -z $KERNEL_REF && $CHOPIN_PROFILE == compatibility ]] || die 'reuse requires locked compatibility kernel'
 sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$KERNEL_RUN" --jq \
     'select(.conclusion=="success" and .event=="workflow_dispatch" and .head_branch=="main" and
-    .path==".github/workflows/kernel.yml" and .head_repository.full_name==.repository.full_name) | .head_sha')
+    (.path==".github/workflows/kernel.yml" or .path==".github/workflows/build.yml") and .head_repository.full_name==.repository.full_name) | .head_sha')
 [[ $sha =~ ^[a-f0-9]{40}$ ]] || die 'untrusted kernel run'
 git fetch --no-tags --depth=1 origin "$sha"
 git diff --exit-code HEAD "$sha" -- .github/workflows/kernel.yml scripts/{kernel,lib,features,verify_kernel,deps}.* \

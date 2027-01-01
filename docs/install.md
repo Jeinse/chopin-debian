@@ -2,6 +2,8 @@
 
 **本项目尚无真机首次安装记录。格式化 userdata 会永久清除全部 Android 应用、照片、文件、密钥及内部存储。解锁本身也可能清空数据。** 首次实验面向能独立恢复原厂系统的测试者。请勿在唯一可用手机上尝试。
 
+> **国行 12.5.3 的限制**　原厂 vendor 的模块集合和符号版本与当前方案不符。此版本跳过无线配置，使用 USB。不要通过忽略 CRC、替换其他地区 vendor、写入他机校准或直接升级来规避。确认新固件内核和模块组合前保留原系统。
+
 ## 先收集只读证据
 
 1. 在 MIUI 关于手机中核对完整版本、Android 大版本、机型与地区。国行 V12.5.3.0.RKPCNXM 对应 Android 11。不要换用 POCO 全球版、其他机型或单独混入新版 vendor。无需为这次构建升级。若以后升级，请先按小米官方支持路径完成同地区升级和重启，排除未完成的虚拟 A/B 合并，重新记录版本并重新构建。
@@ -59,7 +61,7 @@ umount /mnt/debian
 - 设备首次引导为 poco 写入本地公钥并创建独立 SSH host keys。无有效公钥时 SSH 不启动，root 和 poco 密码均锁定，没有通用登录口令。通过独立串口或可信 Recovery 读取设备 /etc/ssh/ssh_host_ed25519_key.pub 的指纹，核对后执行 `ssh -i ~/.ssh/chopin_ed25519 poco@10.200.0.1`。poco 有免密 sudo，应视作管理员。
 - 确认 `uname -r`、`ps -p 1 -o comm=`、`findmnt /`、`systemctl --failed` 和 `ip -br addr`。记录冷启动和二次重启。先建立备用访问途径，再配置 Wi-Fi 或换 OTG。
 - 在 SSH 中用 `sudo passwd poco` 设置设备本地强口令后，tty1 才可用口令登录。SSH 仍限公钥。换 OTG 键盘时 RNDIS 会中断。使用 compatibility，检查 /dev/fb0、/dev/tty1 和 USB 角色。无桌面或图形服务器。
-- Wi-Fi 只允许使用本机当前槽的只读 vendor 和本机 nvdata。确认本地法规区域，参考上游示例在设备私下创建 /etc/wpa_supplicant/wpa_supplicant-wlan0.conf，权限 0600。设置真实的 country，移除示例占位网络，使用 `sudo poco-wifi add "SSID"` 和 `sudo poco-wifi apply`，连接后 `sudo poco-wifi confirm`。确认 DHCP、DNS、断连恢复和冷启动。不要在命令行写口令。
+- 仅对后续已经确认 ABI 兼容的固件配置 Wi-Fi。只允许使用本机当前槽的只读 vendor 和本机 nvdata。确认本地法规区域，参考上游示例在设备私下创建 /etc/wpa_supplicant/wpa_supplicant-wlan0.conf，权限 0600。设置真实的 country，移除示例占位网络，使用 `sudo poco-wifi add "SSID"` 和 `sudo poco-wifi apply`，连接后 `sudo poco-wifi confirm`。确认 DHCP、DNS、断连恢复和冷启动。不要在命令行写口令。
 - Docker 开启时检查 `sudo docker info`、`findmnt -t cgroup`，联网后可用受信任的 ARM64 镜像测试容器、卷和桥接网络。检查温度和电池保护后再测试负载，避免无人值守。Headless 放到最后单独测试。
 
 ## 回退

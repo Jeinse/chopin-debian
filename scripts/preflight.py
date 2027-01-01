@@ -63,6 +63,10 @@ if __name__ == "__main__":
     try:
         base = Path(__file__).resolve().parent
         info = check_files(base)
+        build = json.loads((base/"build-info.json").read_text())
+        print("目标固件", build["firmware"]["version"], "Wi-Fi ABI", build.get("wifi_abi", "unverified"))
+        if build.get("wifi_abi") == "blocked":
+            print("该版原厂无线模块不兼容。请保留 USB 网络，不要强制加载模块。")
         devices = command("devices").stdout.strip().splitlines()
         require(len(devices) == 1 and devices[0].split()[-1] == "fastboot", "connect exactly one fastboot device")
         audit(getvar, info)
