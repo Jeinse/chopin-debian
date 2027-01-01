@@ -34,4 +34,4 @@ with (out/"SHA256SUMS").open("w") as manifest:
             raise ValueError(path)
         if path.is_file() and path != out/"SHA256SUMS":
             with path.open("rb") as file:
-                print(hashlib.file_digest(file, "sha256").hexdigest(), " ", path.relative_to(out), sep="", file=manifest)
+                print(hashlib.file_digest(file, "sha256").hexdigest(), "  ", path.relative_to(out), sep="", file=manifest)

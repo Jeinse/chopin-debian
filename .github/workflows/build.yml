@@ -119,6 +119,7 @@ jobs:
           (set -e; scripts/deps.sh package; scripts/package.sh) 2>&1 | tee dist/logs/package.log
           python3 scripts/manifest.py
           (cd dist && sha256sum -c SHA256SUMS)
+          if [[ -f dist/boot.img ]]; then python3 dist/preflight.py --files-only; fi
           if [[ $BUNDLE == true ]]; then
             mkdir kit
             tar -C dist -cf kit/chopin-Experimental.tar .

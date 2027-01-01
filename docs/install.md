@@ -11,7 +11,7 @@
 3. 保存两槽 boot、dtbo、vbmeta、存在时的 vendor_boot 等分区的**本机原始备份**和哈希，验证可读、可回退。备份和设备标识不要发到公开仓库。不要修改 GPT、preloader、super、metadata、NVRAM、nvdata、persist 或其他校准及安全分区。禁止运行原厂包中的全量刷写或上锁脚本来安装 Debian。
 4. 下载 Actions 的 `chopin-Experimental`，解压外层 ZIP。若有 tar，先校验外层 SHA256SUMS，再将 tar 解到另一个空目录。在包根目录校验内层清单。Linux 使用 `sha256sum -c SHA256SUMS`。Windows 可在 WSL 校验，或用 Python 3.10+ 跑下述只读检查。校验值只能核对传输一致性，另须核对仓库来源、提交、运行 ID 和设备固件。
 
-仅连接一台设备，使用 Google Platform Tools。以下命令没有写入操作。Windows 将 python3 换成 py -3。
+可先执行 `python3 preflight.py --files-only` 验证包内容，无需连接设备。现场仅连接一台设备，使用 Google Platform Tools。以下命令没有写入操作。Windows 将 python3 换成 py -3。
 
 ```sh
 fastboot getvar product

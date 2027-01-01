@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-from scripts import abi, boot, firmware
+from scripts import abi, boot, firmware, preflight
 
 
 def table(fdt):
@@ -52,3 +52,20 @@ class StockTest(unittest.TestCase):
             self.assertEqual(result["status"], "blocked")
             self.assertEqual(result["missing_required"], ["connfem"])
             self.assertEqual(result["modules"]["conninfra"]["mismatched"], ["module_layout"])
+
+
+    def test_manifest_roundtrip(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            (base/"kernel").mkdir()
+            files = ["boot.img", "rootfs.tar.gz", "build-info.json", "boot-info.json", "initramfs.cpio.gz",
+                     "kernel/Module.symvers"]
+            for name in files:
+                (base/name).write_bytes(b"{}")
+            for spaces in ("  ", " "):
+                text = "".join(boot.sha(b"{}")+spaces+f+"\n" for f in files)
+                (base/"SHA256SUMS").write_text(text)
+                self.assertEqual(preflight.check_files(base), {})
+            (base/"boot.img").write_bytes(b"broken")
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                preflight.check_files(base)
