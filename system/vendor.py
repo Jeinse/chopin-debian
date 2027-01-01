@@ -122,8 +122,12 @@ def main():
         if mod == "bt_drv_6893" and not path.exists():
             continue
         need(path.resolve().is_relative_to(Path("/vendor")), "module outside vendor")
-        need(output("modinfo", "-F", "vermagic", path).split()[0] == os.uname().release,
-             f"vermagic mismatch: {mod}")
+        # Linux 4.14 same_magic() ignores the release suffix only with symbol CRCs.
+        magic = output("modinfo", "-F", "vermagic", path).split()
+        need(magic[1:] == ["SMP", "preempt", "mod_unload", "modversions", "aarch64"] and
+             magic[0].split("-")[0] == os.uname().release.split("-")[0], f"vermagic mismatch: {mod}")
+        if magic[0] != os.uname().release:
+            need("module_layout" in output("modprobe", "--show-modversions", path), f"no CRCs: {mod}")
     # insmod in the upstream startup script enforces symbol CRCs. Never use -f.
 
 

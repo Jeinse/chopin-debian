@@ -31,3 +31,5 @@ sudo find "$r/etc/ssh" -maxdepth 1 -name 'ssh_host_*' -delete
 sudo rm -f "$r/var/lib/systemd/random-seed" "$r/etc/machine-info" "$r/etc/.pwd.lock"
 sudo find "$r/var/log" -type f -exec truncate -s 0 {} +
 sudo find "$r/etc" -name '*snakeoil*' -type f -delete
+# Remove even empty enrollment directories before archiving. Never touch runner HOME.
+sudo find "$r/root" "$r/home" -depth -path '*/.ssh*' -delete
